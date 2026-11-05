@@ -3106,7 +3106,7 @@ body:has(#FORM_ID){padding:24px!important}#container{max-width:1580px!important;
       &lt;table&gt;
         &lt;thead&gt;&lt;tr&gt;
           &lt;th&gt;Fecha&lt;/th&gt;&lt;th&gt;Agente&lt;/th&gt;&lt;th&gt;Feedback&lt;/th&gt;&lt;th&gt;Campaña&lt;/th&gt;
-          &lt;th&gt;LOB&lt;/th&gt;&lt;th&gt;Queue&lt;/th&gt;&lt;th&gt;Score&lt;/th&gt;&lt;th&gt;EC&lt;/th&gt;&lt;th&gt;Evaluador&lt;/th&gt;&lt;th&gt;Compromiso&lt;/th&gt;
+          &lt;th&gt;LOB&lt;/th&gt;&lt;th&gt;Queue&lt;/th&gt;&lt;th&gt;Score&lt;/th&gt;&lt;th&gt;EC&lt;/th&gt;&lt;th&gt;Evaluador&lt;/th&gt;&lt;th&gt;Compromiso&lt;/th&gt;&lt;th&gt;Fecha de compromiso&lt;/th&gt;
         &lt;/tr&gt;&lt;/thead&gt;
         &lt;tbody id=&quot;evaluationsTable&quot;&gt;&lt;/tbody&gt;
       &lt;/table&gt;
@@ -4344,6 +4344,7 @@ function loadEvaluationsTable() {
     const key=`eval_${i}`; evalRowMap[key]=row;
     const feedbackPreview=row.feedback?(row.feedback.length&gt;50?row.feedback.slice(0,50)+&quot;...&quot;:row.feedback):&quot;Sin feedback&quot;;
     const commitPreview=row.agent_commitment?(row.agent_commitment.length&gt;50?row.agent_commitment.slice(0,50)+&quot;...&quot;:row.agent_commitment):&quot;Sin compromiso&quot;;
+    const commitDate=row.commitment_created_at?new Date(row.commitment_created_at).toLocaleString(&quot;sv-SE&quot;,{timeZone:&quot;America/Mexico_City&quot;,year:&quot;numeric&quot;,month:&quot;2-digit&quot;,day:&quot;2-digit&quot;,hour:&quot;2-digit&quot;,minute:&quot;2-digit&quot;}):&quot;–&quot;;
     return `&lt;tr style=&quot;cursor:pointer;&quot; onclick=&quot;openEvalModal(&#x27;${key}&#x27;)&quot; title=&quot;Click para ver detalle y solicitar corrección&quot;&gt;
       &lt;td&gt;${row.created_date_cdmx||&quot;&quot;}&lt;/td&gt;
       &lt;td style=&quot;font-weight:700;&quot;&gt;${row.agent_name||&quot;&quot;}&lt;/td&gt;
@@ -4355,6 +4356,7 @@ function loadEvaluationsTable() {
       &lt;td&gt;${row.critical_error_triggered?&#x27;&lt;span class=&quot;badge badge-red&quot;&gt;Sí&lt;/span&gt;&#x27;:&#x27;&lt;span class=&quot;badge badge-green&quot;&gt;No&lt;/span&gt;&#x27;}&lt;/td&gt;
       &lt;td style=&quot;color:#64748b;font-size:12px;&quot;&gt;${row.evaluator_name||&quot;–&quot;}&lt;/td&gt;
       &lt;td style=&quot;color:#475569;&quot;&gt;${commitPreview}&lt;/td&gt;
+      &lt;td style=&quot;color:#64748b;font-size:12px;white-space:nowrap;&quot;&gt;${commitDate}&lt;/td&gt;
     &lt;/tr&gt;`;
   }).join(&quot;&quot;);
 }
@@ -5221,7 +5223,7 @@ function buildExportBtn(tableId, filename, label) {
 
 function exportEvaluationsTableCSV() {
   const data = [...allEvalData].sort((a,b)=&gt;(b.created_date_cdmx||&quot;&quot;).localeCompare(a.created_date_cdmx||&quot;&quot;));
-  const headers = [&quot;Fecha&quot;,&quot;Agente&quot;,&quot;Feedback&quot;,&quot;Campaña&quot;,&quot;LOB&quot;,&quot;Queue&quot;,&quot;Score&quot;,&quot;Error Crítico&quot;,&quot;Evaluador&quot;,&quot;Compromiso&quot;,&quot;Interaction Link&quot;];
+  const headers = [&quot;Fecha&quot;,&quot;Agente&quot;,&quot;Feedback&quot;,&quot;Campaña&quot;,&quot;LOB&quot;,&quot;Queue&quot;,&quot;Score&quot;,&quot;Error Crítico&quot;,&quot;Evaluador&quot;,&quot;Compromiso&quot;,&quot;Fecha de compromiso&quot;,&quot;Interaction Link&quot;];
   const csvRows = [headers.map(h =&gt; `&quot;${h}&quot;`).join(&quot;,&quot;)];
   data.forEach(row =&gt; {
     const cells = [
@@ -5235,6 +5237,7 @@ function exportEvaluationsTableCSV() {
       row.critical_error_triggered ? &quot;Sí&quot; : &quot;No&quot;,
       row.evaluator_name || &quot;&quot;,
       row.agent_commitment || &quot;&quot;,
+      row.commitment_created_at ? new Date(row.commitment_created_at).toLocaleString(&quot;sv-SE&quot;,{timeZone:&quot;America/Mexico_City&quot;,year:&quot;numeric&quot;,month:&quot;2-digit&quot;,day:&quot;2-digit&quot;,hour:&quot;2-digit&quot;,minute:&quot;2-digit&quot;}) : &quot;&quot;,
       row.interaction_link || &quot;&quot;
     ];
     csvRows.push(cells.map(c =&gt; `&quot;${String(c).replace(/&quot;/g,&#x27;&quot;&quot;&#x27;)}&quot;`).join(&quot;,&quot;));
