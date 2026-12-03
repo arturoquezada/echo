@@ -10728,7 +10728,7 @@ async function bootApp(user) {
 
   const navIaud = document.getElementById('navIauditor');
   if (navIaud) {
-    const hideIaud = isAgentUser || isClientUser;
+    const hideIaud = isAgentUser;
     navIaud.classList.toggle('hidden-by-permission', hideIaud);
     navIaud.setAttribute('aria-hidden', String(hideIaud));
     if (!hideIaud) setTimeout(() => iaRefreshBadge(), 500);
@@ -10880,14 +10880,14 @@ window.addEventListener('DOMContentLoaded', async () => {
 function switchPage(page, el) {
   if(page === "access-admin" && !ea126Allowed) return;
   if(page === "qa-followup" && !eqCanRead()) return;
-  if(page === "iauditor" && (isAgentUser || isClientUser)) return;
+  if(page === "iauditor" && isAgentUser) return;
   // Hard client-side route guard. Database RLS remains the final security layer.
   if (isAgentUser && page !== 'mis-evaluaciones') page = 'mis-evaluaciones';
 
   if (isClientUser) {
     const allowedClientPages = clientDashboardEnabled
-      ? ['dashboard', 'formulario']
-      : ['formulario'];
+      ? ['dashboard', 'formulario', 'iauditor']
+      : ['formulario', 'iauditor'];
 
     if (!allowedClientPages.includes(page)) {
       page = clientDashboardEnabled ? 'dashboard' : 'formulario';
@@ -12097,7 +12097,7 @@ window.addEventListener('beforeunload',e=>{if(es130Detail&&JSON.stringify(es130D
 let IA_LIST = [], IA_CUR = null, IA_ANS = {}, IA_FLAGS = {}, IA_EV = {};
 const IA_ECR = ['ECR-001','ECR-002'];
 
-function iaCanUse(){ return !!currentUser && !isAgentUser && !isClientUser; }
+function iaCanUse(){ return !!currentUser && !isAgentUser; }
 function iaNorm(s){ return String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
 function iaMarca(v){
   const m = String(v?.marca ?? '').trim().toUpperCase();
