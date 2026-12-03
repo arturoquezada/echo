@@ -821,6 +821,7 @@ body:has(#FORM_ID){padding:24px!important}#container{max-width:1580px!important;
 <div class="nav-item staff-only" data-page="formulario" onclick="switchPage('formulario', this)" title="Formulario de Evaluación">
 <span class="nav-icon">📝</span> Formulario de Evaluación
       </div>
+<div class="nav-item hidden-by-permission" id="navIauditor" data-page="iauditor" onclick="switchPage('iauditor',this)" title="Pendientes iAuditor"><span class="nav-icon" aria-hidden="true">📥</span> Pendientes iAuditor <span class="ia-badge" id="iaBadge" hidden></span></div>
 <div class="nav-item hidden-by-permission" id="navQaFollowup" data-page="qa-followup" onclick="switchPage('qa-followup',this)" title="Feedback y habilidades QA"><span class="nav-icon" aria-hidden="true">◇</span> Feedback y habilidades</div>
 <div class="nav-item staff-only" data-page="correcciones" id="navCorrecciones" onclick="switchPage('correcciones', this)" title="Correcciones">
 <span class="nav-icon">✏️</span> Correcciones
@@ -10329,6 +10330,22 @@ function exportFQCSV() {
 &lt;/body&gt;
 &lt;/html&gt;" id="qaCorreccionesIframe" sandbox="allow-scripts allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox" scrolling="yes" style="width:100%;height:calc(100vh - var(--header-h));min-height:760px;border:0;display:block;background:#f4fbff;overflow:auto;" title="QA Manager Panel"></iframe>
 </div>
+<div class="page" id="page-iauditor"><div class="ia-wrap">
+<div id="iaListView"><h2>Pendientes iAuditor</h2><p class="ia-sub">Conversaciones que iAuditor ya calificó. Revisa cada una contra el chat, ajusta lo necesario y guárdala como evaluación de ECHO. Solo ves las operaciones que puedes evaluar.</p>
+<div class="ia-bar"><label>Buscar agente<input id="iaSearch" type="search" placeholder="Nombre" oninput="iaRender()"></label><label>Cola<select id="iaQueue" onchange="iaRender()"><option value="">Todas</option></select></label><span id="iaCount" style="font-size:13px;color:#607087;padding-bottom:10px"></span><button class="ia-btn" type="button" onclick="iaLoad()">Actualizar</button></div>
+<div class="ia-table-wrap"><table class="ia-table"><thead><tr><th>Fecha</th><th>Agente</th><th>Cola</th><th>Tipo de contacto</th><th>iAuditor</th><th>Estado</th><th>Chat</th><th></th></tr></thead><tbody id="iaTbody"></tbody></table></div></div>
+<div id="iaDetail" hidden><button class="ia-btn" type="button" onclick="iaRelease()" style="margin-bottom:14px">← Volver a pendientes</button>
+<div class="ia-form"><div id="iaFormMain"></div>
+<aside class="ia-side"><div class="ia-card"><h3>Puntaje ECHO</h3><div class="ia-score" id="iaScore">—</div>
+<div class="row"><span>Sin error crítico</span><b class="ia-num" id="iaScoreRaw">—</b></div>
+<div class="row"><span>iAuditor (%)</span><b class="ia-num" id="iaOrig">—</b></div>
+<div class="row"><span>Error crítico</span><b id="iaCrit">—</b></div>
+<div class="ia-warn" id="iaWarn" role="status"></div>
+<button class="ia-btn primary" id="iaSaveBtn" type="button" onclick="iaSubmit()">Guardar evaluación</button>
+<button class="ia-btn" type="button" onclick="iaRelease()">Soltar para otro evaluador</button>
+<button class="ia-btn danger" type="button" onclick="iaDiscard()">Descartar</button>
+<p style="font-size:12px;color:#607087;margin:12px 0 0">"No aplica" reparte el valor del rubro entre los demás de su sección, igual que iAuditor. Si te sales sin guardar, el borrador se libera solo en 2 horas.</p></div></aside></div></div>
+</div></div>
 <div class="page" id="page-access-admin">
  <div class="ea126-heading"><div><small>CONFIGURACIÓN · ECHO</small><h1>Administrar accesos</h1><p>Define qué operaciones puede evaluar cada persona.</p></div><span class="ea126-pill">Solo administradores</span></div>
  <p id="ea126-status" role="status" aria-live="polite"></p>
@@ -10709,6 +10726,14 @@ async function bootApp(user) {
     navAgent.setAttribute('aria-hidden', String(!isAgentUser));
   }
 
+  const navIaud = document.getElementById('navIauditor');
+  if (navIaud) {
+    const hideIaud = isAgentUser || isClientUser;
+    navIaud.classList.toggle('hidden-by-permission', hideIaud);
+    navIaud.setAttribute('aria-hidden', String(hideIaud));
+    if (!hideIaud) setTimeout(() => iaRefreshBadge(), 500);
+  }
+
   const navCorr = document.getElementById('navCorrecciones');
   if (navCorr) {
     const hideCorrections = isAgentUser || isClientUser || !canAccessCorrections;
@@ -10855,6 +10880,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 function switchPage(page, el) {
   if(page === "access-admin" && !ea126Allowed) return;
   if(page === "qa-followup" && !eqCanRead()) return;
+  if(page === "iauditor" && (isAgentUser || isClientUser)) return;
   // Hard client-side route guard. Database RLS remains the final security layer.
   if (isAgentUser && page !== 'mis-evaluaciones') page = 'mis-evaluaciones';
 
@@ -10897,7 +10923,8 @@ function switchPage(page, el) {
     'cliente-dashboard': 'Dashboard',
     formulario: 'Formulario de Evaluación',
     correcciones: 'Correcciones',
-    'mis-evaluaciones': 'Mis evaluaciones'
+    'mis-evaluaciones': 'Mis evaluaciones',
+    iauditor: 'Pendientes iAuditor'
   };
   document.getElementById('topbarTitle').textContent = titles[page] || page;
 
@@ -10908,6 +10935,7 @@ function switchPage(page, el) {
   if (page === 'formulario') { activateStaffIframe('qaFormIframe'); sendEvaluatorToForm(); resizeFormIframe(); }
   if (page === 'correcciones') { activateStaffIframe('qaCorreccionesIframe'); resizeCorreccionesIframe(); }
   if (page === 'mis-evaluaciones') ensureAgentViewLoaded();
+  if (page === 'iauditor') iaLoad();
 }
 
 function switchCorrTab(tab, btn) {
@@ -12004,6 +12032,300 @@ async function es130OnlyNamed(){
 }
 window.addEventListener('beforeunload',e=>{if(es130Detail&&JSON.stringify(es130Draft)!==JSON.stringify(es130Detail.grants)){e.preventDefault();e.returnValue='';}});
 
+</script>
+<style id="echo-iauditor-drafts">
+#page-iauditor{padding:24px}
+.ia-wrap{max-width:1400px}
+.ia-wrap h2{font-size:25px;letter-spacing:-.02em;color:#12233b;margin:0 0 6px}
+.ia-wrap p.ia-sub{color:#607087;font-size:14px;margin:0 0 16px}
+.ia-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;background:#fff;border:1px solid #dce5ed;border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.ia-bar label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#52647c;flex:1 1 220px;min-width:0}
+.ia-bar input,.ia-bar select{font:inherit;font-size:14px;color:#12233b;border:1px solid #c8dce7;border-radius:8px;padding:9px 10px;min-height:40px;background:#fff;width:100%;box-sizing:border-box}
+.ia-btn{font:inherit;font-size:14px;font-weight:600;border:1px solid #c8dce7;background:#edf8fb;color:#076d85;border-radius:8px;padding:9px 14px;min-height:40px;cursor:pointer}
+.ia-btn:hover{background:#dff3f9}
+.ia-btn.primary{background:#0b7f99;border-color:#0b7f99;color:#fff}
+.ia-btn.primary:hover{background:#096c82}
+.ia-btn.danger{background:#fff;border-color:#e3b4b4;color:#b42318}
+.ia-btn:disabled{opacity:.55;cursor:not-allowed}
+.ia-btn:focus-visible,.ia-seg button:focus-visible{outline:3px solid #56bfda;outline-offset:2px}
+.ia-table-wrap{background:#fff;border:1px solid #dce5ed;border-radius:12px;overflow:auto}
+.ia-table{width:100%;border-collapse:collapse;font-size:14px;min-width:900px}
+.ia-table th{background:#f5f8fb;color:#52647c;font-size:12px;text-align:left;padding:10px 12px;letter-spacing:.03em;position:sticky;top:0}
+.ia-table td{padding:12px;border-top:1px solid #eef2f6;vertical-align:middle}
+.ia-table tr:hover td{background:#fafcfe}
+.ia-pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;background:#eef2f6;color:#41536b;white-space:nowrap}
+.ia-pill.mine{background:#fff4d6;color:#8a5a00}
+.ia-pill.crit{background:#fde8e8;color:#b42318}
+.ia-empty{padding:28px;text-align:center;color:#607087}
+.ia-num{font-variant-numeric:tabular-nums}
+.nav-item .ia-badge{margin-left:auto;background:#0b7f99;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px}
+/* Formulario */
+.ia-form{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.ia-card{background:#fff;border:1px solid #dce5ed;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.ia-card h3{font-size:15px;color:#12233b;margin:0 0 10px;display:flex;justify-content:space-between;gap:10px}
+.ia-card h3 small{font-weight:500;color:#607087;font-size:12px}
+.ia-head{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:13px;color:#41536b}
+.ia-head b{color:#12233b}
+.ia-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;padding:10px 0;border-top:1px solid #eef2f6}
+.ia-item:first-of-type{border-top:0}
+.ia-item .lbl{font-size:14px;color:#12233b}
+.ia-item .meta{font-size:12px;color:#607087;margin-top:3px}
+.ia-item .note{grid-column:1/-1;font-size:12px;color:#41536b;background:#f5f8fb;border-radius:6px;padding:6px 9px}
+.ia-item.changed .lbl::after{content:" · cambiado vs iAuditor";color:#8a5a00;font-size:12px}
+.ia-seg{display:inline-flex;border:1px solid #c8dce7;border-radius:8px;overflow:hidden;height:34px}
+.ia-seg button{font:inherit;font-size:13px;font-weight:600;border:0;border-left:1px solid #c8dce7;background:#fff;color:#41536b;padding:0 12px;cursor:pointer}
+.ia-seg button:first-child{border-left:0}
+.ia-seg button[aria-pressed=true][data-v=yes],.ia-seg button[aria-pressed=true][data-v=Yes]{background:#e3f6ea;color:#11743b}
+.ia-seg button[aria-pressed=true][data-v=no],.ia-seg button[aria-pressed=true][data-v=No]{background:#fde8e8;color:#b42318}
+.ia-seg button[aria-pressed=true][data-v=na]{background:#eef2f6;color:#12233b}
+.ia-ev{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px}
+.ia-ev input,.ia-field textarea,.ia-field input{font:inherit;font-size:14px;border:1px solid #c8dce7;border-radius:8px;padding:8px 10px;width:100%;box-sizing:border-box;color:#12233b}
+.ia-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#41536b;margin-bottom:12px}
+.ia-field textarea{min-height:110px;resize:vertical}
+.ia-side{position:sticky;top:16px}
+.ia-score{font-size:40px;font-weight:700;color:#12233b;line-height:1}
+.ia-score small{font-size:14px;color:#607087;font-weight:500}
+.ia-side .row{display:flex;justify-content:space-between;font-size:13px;color:#41536b;margin-top:8px}
+.ia-side .ia-btn{width:100%;margin-top:10px}
+.ia-warn{font-size:12px;color:#b42318;margin-top:8px}
+@media(max-width:900px){.ia-form{grid-template-columns:1fr}.ia-side{position:static}#page-iauditor{padding:16px}.ia-item{grid-template-columns:1fr}.ia-ev{grid-template-columns:1fr}}
+</style>
+<script id="echo-iauditor-drafts-js">
+/* ═══════════════ PENDIENTES iAUDITOR ═══════════════
+   Borradores creados desde el CSV diario de iAuditor. El evaluador revisa,
+   ajusta y guarda; el puntaje usa la redistribución de N/A de iAuditor. */
+let IA_LIST = [], IA_CUR = null, IA_ANS = {}, IA_FLAGS = {}, IA_EV = {};
+const IA_ECR = ['ECR-001','ECR-002'];
+
+function iaCanUse(){ return !!currentUser && !isAgentUser && !isClientUser; }
+function iaNorm(s){ return String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+function iaMarca(v){
+  const m = String(v?.marca ?? '').trim().toUpperCase();
+  if (m === '1' || m === 'TRUE') return 'yes';
+  if (m === '0' || m === 'FALSE') return 'no';
+  if (m === 'NA' || m === 'N/A') return 'na';
+  return '';
+}
+function iaQueueName(q){ return String(q||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()); }
+function iaFmtDate(d){ if(!d) return '—'; const [y,m,dd]=String(d).slice(0,10).split('-'); return new Date(+y,+m-1,+dd).toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}); }
+
+// La API devuelve máximo 1,000 filas por llamada: se pide por páginas.
+async function iaFetchAll(){
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.rpc('echo_iauditor_list_drafts').range(from, from + 999);
+    if (error) return { data: null, error };
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return { data: out, error: null };
+  }
+}
+
+async function iaRefreshBadge(){
+  const b = document.getElementById('iaBadge');
+  if (!b || !iaCanUse()) return;
+  const { data, error } = await iaFetchAll();
+  if (error) { b.hidden = true; return; }
+  IA_LIST = data || [];
+  b.textContent = IA_LIST.length; b.hidden = IA_LIST.length === 0;
+}
+
+async function iaLoad(){
+  if (!iaCanUse()) return;
+  IA_CUR = null;
+  document.getElementById('iaDetail').hidden = true;
+  document.getElementById('iaListView').hidden = false;
+  const tb = document.getElementById('iaTbody');
+  tb.innerHTML = '<tr><td colspan="8" class="ia-empty">Cargando…</td></tr>';
+  const { data, error } = await iaFetchAll();
+  if (error) { tb.innerHTML = '<tr><td colspan="8" class="ia-empty">No se pudieron cargar los pendientes: '+esc(error.message)+'</td></tr>'; return; }
+  IA_LIST = data || [];
+  const b = document.getElementById('iaBadge');
+  if (b) { b.textContent = IA_LIST.length; b.hidden = IA_LIST.length === 0; }
+  const qs = [...new Set(IA_LIST.map(r=>r.queue_key))].sort();
+  const sel = document.getElementById('iaQueue'); const prev = sel.value;
+  sel.innerHTML = '<option value="">Todas</option>' + qs.map(q=>'<option value="'+esc(q)+'">'+esc(iaQueueName(q))+'</option>').join('');
+  if (qs.includes(prev)) sel.value = prev;
+  iaRender();
+}
+
+function iaRender(){
+  const q = iaNorm(document.getElementById('iaSearch').value.trim());
+  const qk = document.getElementById('iaQueue').value;
+  const me = String(currentUser?.email||'').toLowerCase();
+  const rows = IA_LIST.filter(r => (!qk || r.queue_key===qk) && (!q || iaNorm(r.agent_full_name).includes(q)));
+  document.getElementById('iaCount').textContent = rows.length + (rows.length===1?' pendiente':' pendientes');
+  const tb = document.getElementById('iaTbody');
+  if (!rows.length) { tb.innerHTML = '<tr><td colspan="8" class="ia-empty">'+(IA_LIST.length?'Ningún pendiente coincide con el filtro.':'No hay evaluaciones pendientes de iAuditor para tus operaciones.')+'</td></tr>'; return; }
+  tb.innerHTML = rows.map(r => {
+    const mine = r.status==='en_revision' && String(r.claimed_by||'').toLowerCase()===me;
+    return '<tr>'
+      + '<td>'+esc(iaFmtDate(r.interaction_date))+'</td>'
+      + '<td><b>'+esc(r.agent_full_name)+'</b></td>'
+      + '<td>'+esc(iaQueueName(r.queue_key))+'</td>'
+      + '<td>'+esc(r.contact_type||'—')+'</td>'
+      + '<td class="ia-num">'+(r.iauditor_pct==null?'—':Number(r.iauditor_pct).toFixed(1)+'%')+(r.iauditor_critical?' <span class="ia-pill crit">Crítico</span>':'')+'</td>'
+      + '<td>'+(mine?'<span class="ia-pill mine">Lo tienes tú</span>':'<span class="ia-pill">Disponible</span>')+'</td>'
+      + '<td>'+(r.interaction_link?'<a href="'+esc(r.interaction_link)+'" target="_blank" rel="noopener">Ver chat ↗</a>':'—')+'</td>'
+      + '<td><button class="ia-btn primary" onclick="iaOpen(\''+r.id+'\')">'+(mine?'Continuar':'Evaluar')+'</button></td>'
+      + '</tr>';
+  }).join('');
+}
+
+async function iaOpen(id){
+  const { data, error } = await sb.rpc('echo_iauditor_open_draft', { p_id: id });
+  if (error) { toast(error.message, true); iaLoad(); return; }
+  IA_CUR = data; IA_ANS = {}; IA_FLAGS = {}; IA_EV = {};
+  (data.items||[]).forEach(it => { IA_ANS[it.id] = iaMarca(it.iauditor); });
+  (data.flags||[]).forEach(f => { const m = iaMarca(f.iauditor); IA_FLAGS[f.id] = m==='yes'?'Yes':(m==='no'?'No':''); IA_EV[f.id] = {evidence:'', feedback_date:''}; });
+  iaRenderForm();
+  document.getElementById('iaListView').hidden = true;
+  document.getElementById('iaDetail').hidden = false;
+  window.scrollTo({top:0});
+}
+
+function iaSeg(kind, id, value, opts){
+  return '<div class="ia-seg" role="group" aria-label="Respuesta">' + opts.map(([v,l]) =>
+    '<button type="button" data-v="'+v+'" aria-pressed="'+(value===v)+'" onclick="iaSet(\''+kind+'\',\''+id+'\',\''+v+'\')">'+l+'</button>').join('') + '</div>';
+}
+
+function iaRenderForm(){
+  const d = IA_CUR.draft;
+  const items = IA_CUR.items || [];
+  const cats = [];
+  items.forEach(it => { let c = cats.find(x=>x.name===it.category); if(!c){ c={name:it.category,items:[]}; cats.push(c);} c.items.push(it); });
+  const w = iaWeights();
+  let html = '<div class="ia-card"><h3>'+esc(d.agent_full_name)+'<small>'+esc(iaQueueName(d.queue_key))+'</small></h3><div class="ia-head">'
+    + '<span>Fecha: <b>'+esc(iaFmtDate(d.interaction_date))+'</b></span>'
+    + '<span>Conversación: <b>'+esc(d.conversation_id)+'</b></span>'
+    + (d.vertical?'<span>Vertical: <b>'+esc(d.vertical)+'</b></span>':'')
+    + '<span>iAuditor: <b>'+(d.iauditor_pct==null?'—':Number(d.iauditor_pct).toFixed(1)+'%')+'</b>'+(d.iauditor_critical?' (crítico)':'')+'</span>'
+    + (d.interaction_link?'<a href="'+esc(d.interaction_link)+'" target="_blank" rel="noopener">Abrir chat en Kustomer ↗</a>':'')
+    + '</div></div>';
+  cats.forEach(c => {
+    html += '<div class="ia-card"><h3>'+esc(c.name)+'<small>'+c.items.reduce((s,i)=>s+Number(i.weight),0)+' pts</small></h3>';
+    c.items.forEach(it => {
+      const orig = iaMarca(it.iauditor), v = IA_ANS[it.id];
+      const note = it.iauditor?.justificacion;
+      html += '<div class="ia-item'+(orig && v!==orig?' changed':'')+'" id="ia-it-'+it.id+'"><div><div class="lbl">'+esc(it.label)+'</div>'
+        + '<div class="meta">'+esc(it.field_key)+' · vale <span class="ia-num" id="ia-w-'+it.id+'">'+(w[it.id]||0).toFixed(2)+'</span> pts</div></div>'
+        + iaSeg('item', it.id, v, [['yes','Sí'],['no','No'],['na','No aplica']])
+        + (note?'<div class="note">iAuditor: '+esc(note)+'</div>':'')
+        + '</div>';
+    });
+    html += '</div>';
+  });
+  html += '<div class="ia-card"><h3>Criterios críticos<small>No = error crítico, la evaluación queda en 0</small></h3>';
+  (IA_CUR.flags||[]).forEach(f => {
+    const v = IA_FLAGS[f.id], orig = iaMarca(f.iauditor);
+    const origF = orig==='yes'?'Yes':(orig==='no'?'No':'');
+    const note = f.iauditor?.justificacion;
+    html += '<div class="ia-item'+(origF && v!==origF?' changed':'')+'"><div><div class="lbl">'+esc(f.label)+'</div><div class="meta">'+esc(f.policy_key)+(f.weekly_zero?' · cero semanal':'')+(!origF?' · <b style="color:#8a5a00">iAuditor no lo calificó: contéstalo tú</b>':'')+'</div></div>'
+      + iaSeg('flag', f.id, v, [['Yes','Sí'],['No','No']])
+      + (note?'<div class="note">iAuditor: '+esc(note)+'</div>':'')
+      + (IA_ECR.includes(f.policy_key) && v==='No' ? '<div class="ia-ev"><input type="url" placeholder="Enlace al feedback previo (https://…)" value="'+esc(IA_EV[f.id].evidence)+'" oninput="IA_EV[\''+f.id+'\'].evidence=this.value"><input type="date" title="Fecha del feedback previo" value="'+esc(IA_EV[f.id].feedback_date)+'" max="'+esc(String(d.interaction_date).slice(0,10))+'" oninput="IA_EV[\''+f.id+'\'].feedback_date=this.value"></div>' : '')
+      + '</div>';
+  });
+  html += '</div>';
+  html += '<div class="ia-card"><label class="ia-field">Tipo de contacto<input id="iaContact" value="'+esc(d.contact_type||'')+'"></label>'
+    + '<label class="ia-field">Feedback para el agente<textarea id="iaFeedback" placeholder="Qué hizo bien y qué debe mejorar"></textarea></label>'
+    + '<button type="button" class="ia-btn" onclick="iaCopyNotes()">Copiar notas de iAuditor de los rubros en No</button>'
+    + '<label class="ia-field" style="margin-top:12px">Conversación (opcional)<textarea id="iaConv" placeholder="Pega el texto de la conversación si quieres guardarlo"></textarea></label></div>';
+  document.getElementById('iaFormMain').innerHTML = html;
+  iaUpdateScore();
+}
+
+function iaSet(kind, id, v){
+  if (kind==='item') IA_ANS[id] = v; else IA_FLAGS[id] = v;
+  const fb = document.getElementById('iaFeedback')?.value, ct = document.getElementById('iaContact')?.value, cv = document.getElementById('iaConv')?.value;
+  const y = window.scrollY;
+  iaRenderForm();
+  if (fb!=null) document.getElementById('iaFeedback').value = fb;
+  if (ct!=null) document.getElementById('iaContact').value = ct;
+  if (cv!=null) document.getElementById('iaConv').value = cv;
+  window.scrollTo({top:y});
+}
+
+/* Misma regla que echo_iauditor_private.weights(): el peso de los N/A se reparte
+   dentro de su sección; una sección completa en N/A se reparte entre las demás. */
+function iaWeights(){
+  const items = IA_CUR?.items || [], s = {};
+  items.forEach(it => { const c = s[it.category] ||= {sec:0, app:0}; c.sec += Number(it.weight); if (IA_ANS[it.id]==='yes'||IA_ANS[it.id]==='no') c.app += Number(it.weight); });
+  const live = Object.values(s).reduce((t,c)=>t+(c.app>0?c.sec:0),0);
+  const w = {};
+  items.forEach(it => { const c = s[it.category], a = IA_ANS[it.id];
+    w[it.id] = (a==='yes'||a==='no') && c.app>0 && live>0 ? Number(it.weight)/c.app*c.sec*100/live : 0; });
+  return w;
+}
+
+function iaUpdateScore(){
+  const w = iaWeights(); let score = 0, missing = 0;
+  (IA_CUR.items||[]).forEach(it => { if (IA_ANS[it.id]==='yes') score += w[it.id]; if (!IA_ANS[it.id]) missing++; });
+  const flagsMissing = (IA_CUR.flags||[]).filter(f=>!IA_FLAGS[f.id]).length;
+  const crit = (IA_CUR.flags||[]).some(f=>IA_FLAGS[f.id]==='No');
+  score = Math.round(score*100)/100;
+  document.getElementById('iaScore').innerHTML = (crit?0:score).toFixed(2)+' <small>/ 100</small>';
+  document.getElementById('iaScoreRaw').textContent = score.toFixed(2);
+  document.getElementById('iaCrit').textContent = crit ? 'Sí, queda en 0' : 'No';
+  const pct = IA_CUR.draft.iauditor_pct;
+  document.getElementById('iaOrig').textContent = pct==null ? '—' : Number(pct).toFixed(2);
+  const warn = [];
+  if (missing) warn.push(missing+' rubro(s) sin contestar');
+  if (flagsMissing) warn.push(flagsMissing+' criterio(s) crítico(s) sin contestar');
+  document.getElementById('iaWarn').textContent = warn.join(' · ');
+}
+
+function iaCopyNotes(){
+  const notes = (IA_CUR.items||[]).filter(it => IA_ANS[it.id]==='no' && it.iauditor?.justificacion)
+    .map(it => '• '+it.label+': '+it.iauditor.justificacion);
+  if (!notes.length) { toast('No hay rubros en No con notas de iAuditor.'); return; }
+  const ta = document.getElementById('iaFeedback');
+  ta.value = (ta.value.trim() ? ta.value.trim()+'\n\n' : '') + notes.join('\n');
+  ta.focus();
+}
+
+async function iaSubmit(){
+  const btn = document.getElementById('iaSaveBtn');
+  const items = IA_CUR.items||[], flags = IA_CUR.flags||[];
+  if (items.some(it=>!IA_ANS[it.id])) { toast('Contesta los 25 rubros (Sí, No o No aplica).', true); return; }
+  if (!items.some(it=>IA_ANS[it.id]==='yes'||IA_ANS[it.id]==='no')) { toast('Al menos un rubro debe ser Sí o No.', true); return; }
+  if (flags.some(f=>!IA_FLAGS[f.id])) { toast('Contesta los criterios críticos.', true); return; }
+  for (const f of flags) if (IA_ECR.includes(f.policy_key) && IA_FLAGS[f.id]==='No') {
+    const e = IA_EV[f.id];
+    if (!/^https?:\/\//.test(e.evidence||'') || !e.feedback_date) { toast('La reincidencia ('+f.policy_key+') requiere enlace y fecha del feedback previo.', true); return; }
+  }
+  const feedback = document.getElementById('iaFeedback').value.trim();
+  const contact = document.getElementById('iaContact').value.trim();
+  if (!feedback || !contact) { toast('Completa el tipo de contacto y el feedback.', true); return; }
+  const payload = {
+    feedback, contact_type: contact, conversation: document.getElementById('iaConv').value.trim() || null,
+    policy_answers: flags.map(f => {
+      const r = { policy_flag_id: f.id, answer: IA_FLAGS[f.id] };
+      if (IA_ECR.includes(f.policy_key) && IA_FLAGS[f.id]==='No') { r.evidence = IA_EV[f.id].evidence.trim(); r.feedback_date = IA_EV[f.id].feedback_date; }
+      return r;
+    })
+  };
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  const { error } = await sb.rpc('echo_iauditor_submit_draft', { p_id: IA_CUR.draft.id, p_payload: payload, p_answers: IA_ANS });
+  btn.disabled = false; btn.textContent = 'Guardar evaluación';
+  if (error) { toast('No se guardó: '+error.message, true); return; }
+  toast('Evaluación guardada.');
+  iaLoad();
+}
+
+async function iaRelease(){
+  if (IA_CUR) await sb.rpc('echo_iauditor_release_draft', { p_id: IA_CUR.draft.id });
+  iaLoad();
+}
+
+async function iaDiscard(){
+  const reason = prompt('¿Por qué se descarta esta evaluación? (por ejemplo: chat duplicado, no corresponde al agente)');
+  if (reason == null) return;
+  if (!reason.trim()) { toast('Escribe el motivo.', true); return; }
+  const { error } = await sb.rpc('echo_iauditor_discard_draft', { p_id: IA_CUR.draft.id, p_reason: reason.trim() });
+  if (error) { toast(error.message, true); return; }
+  toast('Borrador descartado.');
+  iaLoad();
+}
 </script>
 </body>
 </html>
